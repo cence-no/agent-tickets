@@ -1,0 +1,6 @@
+2026/03/05 16:47:44 Authorizing with Application Default Credentials
+2026/03/05 16:47:44 [kaaiv1:europe-north1:kegan-postgres-instance] Listening on 127.0.0.1:5437
+2026/03/05 16:47:44 The proxy has started successfully and is ready for new connections!
+2026/03/05 16:47:50 [kaaiv1:europe-north1:kegan-postgres-instance] accepted connection from 127.0.0.1:39750
+2026/03/05 16:48:00 [kaaiv1:europe-north1:kegan-postgres-instance] client closed the connection
+2026/03/05 16:48:00 SIGTERM signal received. Shutting down...

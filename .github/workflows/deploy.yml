@@ -1,0 +1,115 @@
+name: Deploy Agent Tickets
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+# Task 52: Ensure Workflow Permissions and Access
+permissions:
+  contents: read
+  packages: write
+  id-token: write # Required for OIDC login if used
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: 'npm'
+
+    - name: Install Dependencies
+      run: npm ci
+
+    - name: Generate Prisma Client
+      run: npx prisma generate
+
+    # Task 48: Integrate Testing in Workflow
+    - name: Run Tests
+      run: npm test
+
+  build:
+    name: Build and Deploy
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: 'npm'
+
+    - name: Install Dependencies
+      run: npm ci
+
+    - name: Generate Prisma Client
+      run: npx prisma generate
+
+    - name: Build Application
+      run: npm run build
+
+    # Task 51: Define Deployment Steps
+    # Task 53: Manage Environment Variables and Secrets
+    - name: Azure Login
+      uses: azure/login@v2
+      with:
+        creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+    - name: Build and Push Container Image
+      run: |
+        az acr build --registry keganrepo --image keganrepo.azurecr.io/agent-tickets:${{ github.sha }} .
+
+    - name: Update Web Service
+      run: |
+        az containerapp update \
+          --name agent-tickets-web \
+          --resource-group rg-agent-tickets \
+          --image keganrepo.azurecr.io/agent-tickets:${{ github.sha }} \
+          --set-env-vars DATABASE_URL=secretref:db-url
+
+    - name: Update MCP Service
+      run: |
+        az containerapp update \
+          --name agent-tickets-mcp \
+          --resource-group rg-agent-tickets \
+          --image keganrepo.azurecr.io/agent-tickets:${{ github.sha }} \
+          --set-env-vars DATABASE_URL=secretref:db-url MCP_STANDALONE=true
+
+    # Task 54: Implement Rollback Strategy
+    # In case of failure, we can manually roll back using:
+    # az containerapp revision label add --name agent-tickets-web --resource-group rg-agent-tickets --label previous --revision <rev-name>
+    - name: Handle Failure / Rollback
+      if: failure()
+      run: |
+        echo "Deployment failed. Manual rollback may be required."
+        echo "Use 'az containerapp revision list' to find stable revisions."
+
+    # Task 50: Set Up Notifications for Deployment
+    - name: Notify Slack (Success)
+      if: success()
+      uses: rtCamp/action-slack-notify@v2
+      env:
+        SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+        SLACK_MESSAGE: 'Deployment of Agent Tickets to Staging Successful! :rocket:'
+        SLACK_TITLE: 'Deployment Status'
+
+    - name: Notify Slack (Failure)
+      if: failure()
+      uses: rtCamp/action-slack-notify@v2
+      env:
+        SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+        SLACK_MESSAGE: 'Deployment of Agent Tickets to Staging Failed! :x:'
+        SLACK_TITLE: 'Deployment Status'
+        SLACK_COLOR: '#ff0000'

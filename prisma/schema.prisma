@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Project {
+  id          Int      @id @default(autoincrement())
+  name        String
+  key         String   @unique // e.g. "PROJ"
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  tickets     Ticket[]
+  reflections Reflection[]
+  sessions    Session[]
+}
+
+model Ticket {
+  id          Int       @id @default(autoincrement())
+  title       String
+  description String?
+  status      String    @default("OPEN") // OPEN, IN_PROGRESS, DONE, CLOSED
+  priority    String    @default("MEDIUM") // LOW, MEDIUM, HIGH, CRITICAL
+  type        String    @default("STORY")  // EPIC, STORY, TASK, BUG, IDEA
+
+  // Refinement lifecycle (separate from execution status)
+  // RAW_IDEA → EXPLORING → SHAPED → AGENT_READY → CLAIMED → DONE
+  refinementStatus String @default("RAW_IDEA")
+
+  // Agent-facing spec fields
+  acceptanceCriteria String? // Markdown checklist; required before AGENT_READY
+  technicalNotes     String? // BA-to-agent implementation hints
+
+  assignee    String?   // Could be a user email or agent ID
+  claimedBy   String?   // Agent ID that claimed this ticket
+  claimedAt   DateTime? // When it was claimed
+  estimate    Int?      // Story points, hours, etc.
+  rank        Float?    // For drag-and-drop ordering
+  
+  // Hierarchy
+  parentId    Int?
+  parent      Ticket?   @relation("ParentChild", fields: [parentId], references: [id])
+  children    Ticket[]  @relation("ParentChild")
+
+  // Dependencies
+  blocking    TicketDependency[] @relation("blocking")
+  blockedBy   TicketDependency[] @relation("blockedBy")
+
+  // Project
+  projectId   Int?
+  project     Project?  @relation(fields: [projectId], references: [id])
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  comments    Comment[]
+  reflections Reflection[]
+  refinementMessages RefinementMessage[]
+
+  // Labels
+  labels      Label[]   @relation("TicketLabels")
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  content   String
+  ticketId  Int
+  ticket    Ticket   @relation(fields: [ticketId], references: [id])
+  author    String   @default("system") // "user" or "agent"
+  createdAt DateTime @default(now())
+}
+
+model TicketDependency {
+  id            Int    @id @default(autoincrement())
+  ticketId      Int    // The ticket that is blocked
+  dependentOnId Int    // The ticket that is blocking it
+  ticket        Ticket @relation("blockedBy", fields: [ticketId], references: [id])
+  dependentOn   Ticket @relation("blocking", fields: [dependentOnId], references: [id])
+
+  @@unique([ticketId, dependentOnId])
+}
+
+// Free-form analyst reflection — the primary thinking surface before ideas become tickets
+model Reflection {
+  id        Int      @id @default(autoincrement())
+  content   String   // Free-form markdown
+  author    String   @default("analyst")
+  sessionId String?  // Optional link to a session
+  session   Session? @relation(fields: [sessionId], references: [id])
+  ticketId  Int?     // Optional link to a ticket (once the idea crystallises)
+  ticket    Ticket?  @relation(fields: [ticketId], references: [id])
+  projectId Int?
+  project   Project? @relation(fields: [projectId], references: [id])
+  tags      String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Cross-session anchor — lets the coding agent resume context
+model Session {
+  id            String    @id @default(cuid())
+  startedAt     DateTime  @default(now())
+  endedAt       DateTime?
+  summary       String?   // Handoff note written by BA or agent at session end
+  activeTickets Int[]     @default([]) // IDs of tickets in focus during this session
+  projectId     Int?
+  project       Project?  @relation(fields: [projectId], references: [id])
+  reflections   Reflection[]
+}
+
+model RefinementMessage {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  role      String   // "user", "agent-qa", "agent-tech", "system"
+  content   String
+  createdAt DateTime @default(now())
+}
+
+// Labels for cross-project thematic clustering
+model Label {
+  id      Int      @id @default(autoincrement())
+  name    String   @unique
+  color   String?
+  tickets Ticket[] @relation("TicketLabels")
+}

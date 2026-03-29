@@ -1,0 +1,66 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id          Int      @id @default(autoincrement())
+  name        String
+  key         String   @unique // e.g. "PROJ"
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  tickets     Ticket[]
+}
+
+model Ticket {
+  id          Int       @id @default(autoincrement())
+  title       String
+  description String?
+  status      String    @default("OPEN") // OPEN, IN_PROGRESS, DONE, CLOSED
+  priority    String    @default("MEDIUM") // LOW, MEDIUM, HIGH, CRITICAL
+  type        String    @default("STORY")  // EPIC, STORY, TASK, BUG
+  assignee    String?   // Could be a user email or agent ID
+  estimate    Int?      // Story points, hours, etc.
+  rank        Float?    // For drag-and-drop ordering
+  
+  // Hierarchy
+  parentId    Int?
+  parent      Ticket?   @relation("ParentChild", fields: [parentId], references: [id])
+  children    Ticket[]  @relation("ParentChild")
+
+  // Dependencies
+  blocking    TicketDependency[] @relation("blocking")
+  blockedBy   TicketDependency[] @relation("blockedBy")
+
+  // Project
+  projectId   Int?
+  project     Project?  @relation(fields: [projectId], references: [id])
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  comments    Comment[]
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  content   String
+  ticketId  Int
+  ticket    Ticket   @relation(fields: [ticketId], references: [id])
+  author    String   @default("system") // "user" or "agent"
+  createdAt DateTime @default(now())
+}
+
+model TicketDependency {
+  id            Int    @id @default(autoincrement())
+  ticketId      Int    // The ticket that is blocked
+  dependentOnId Int    // The ticket that is blocking it
+  ticket        Ticket @relation("blockedBy", fields: [ticketId], references: [id])
+  dependentOn   Ticket @relation("blocking", fields: [dependentOnId], references: [id])
+
+  @@unique([ticketId, dependentOnId])
+}

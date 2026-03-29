@@ -1,0 +1,7 @@
+.gcloudignore
+.git
+.gitignore
+node_modules/
+# Ensure package files are included
+!package.json
+!package-lock.json
